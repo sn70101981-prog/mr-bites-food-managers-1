@@ -3,6 +3,8 @@ const session = require("express-session");
 const bcrypt = require("bcryptjs");
 const Database = require("better-sqlite3");
 const path = require("path");
+const fs = require("fs");
+const os = require("os");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -98,6 +100,17 @@ app.post("/api/staff",auth,admin,(req,res)=>{
     const info=db.prepare("INSERT INTO users(name,username,password,role) VALUES(?,?,?,?)").run(name,username,bcrypt.hashSync(password,10),role==="admin"?"admin":"staff");
     res.json({id:info.lastInsertRowid,name,username,role});
   } catch(e){res.status(400).json({error:"இந்த username ஏற்கனவே உள்ளது"});}
+});
+app.get("/api/admin/backup",auth,admin,async(req,res)=>{
+  const backupPath=path.join(os.tmpdir(),`mrbites-backup-${Date.now()}.db`);
+  try {
+    await db.backup(backupPath);
+    res.download(backupPath,"MrBites-backup.db",()=>fs.unlink(backupPath,()=>{}));
+  } catch(error) {
+    fs.unlink(backupPath,()=>{});
+    console.error("Database backup failed:",error);
+    if(!res.headersSent) res.status(500).json({error:"Backup எடுக்க முடியவில்லை"});
+  }
 });
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 const port=process.env.PORT||3000;
