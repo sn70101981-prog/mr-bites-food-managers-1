@@ -5,6 +5,7 @@ const Database = require("better-sqlite3");
 const path = require("path");
 
 const app = express();
+app.set("trust proxy", 1);
 const db = new Database(process.env.DB_FILE || "mrbites.db");
 db.pragma("journal_mode = WAL");
 db.exec(`
