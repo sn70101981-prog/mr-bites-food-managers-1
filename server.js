@@ -40,6 +40,16 @@ app.post("/api/login",(req,res)=>{
   req.session.user = {id:user.id,name:user.name,username:user.username,role:user.role};
   res.json({user:req.session.user});
 });
+app.post("/api/account",auth,(req,res)=>{
+  const {currentPassword,newUsername,newPassword}=req.body || {};
+  if(!currentPassword || !newUsername || !/^[a-zA-Z0-9_.-]{3,30}$/.test(newUsername) || !newPassword || newPassword.length<8) return res.status(400).json({error:"தற்போதைய password, சரியான username (3-30 எழுத்து), புதிய password (8+ எழுத்து) தேவை"});
+  const user=db.prepare("SELECT * FROM users WHERE id=?").get(req.session.user.id);
+  if(!user || !bcrypt.compareSync(currentPassword,user.password)) return res.status(401).json({error:"தற்போதைய password தவறு"});
+  if(db.prepare("SELECT id FROM users WHERE username=? AND id<>?").get(newUsername,user.id)) return res.status(409).json({error:"இந்த username ஏற்கனவே பயன்படுத்தப்படுகிறது"});
+  db.prepare("UPDATE users SET username=?,password=? WHERE id=?").run(newUsername,bcrypt.hashSync(newPassword,10),user.id);
+  req.session.user.username=newUsername;
+  res.json({ok:true,message:"Login விவரங்கள் மாற்றப்பட்டன.",user:req.session.user});
+});
 app.post("/api/logout",(req,res)=>req.session.destroy(()=>res.json({ok:true})));
 app.get("/api/me",(req,res)=>res.json({user:req.session.user || null}));
 app.get("/api/products",auth,(req,res)=>res.json(db.prepare("SELECT * FROM products WHERE active=1 ORDER BY category,name").all()));
