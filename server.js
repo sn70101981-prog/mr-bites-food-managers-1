@@ -101,6 +101,32 @@ app.post("/api/staff",auth,admin,(req,res)=>{
     res.json({id:info.lastInsertRowid,name,username,role});
   } catch(e){res.status(400).json({error:"இந்த username ஏற்கனவே உள்ளது"});}
 });
+app.post("/api/admin/restore",auth,admin,express.raw({type:"application/octet-stream",limit:"100mb"}),(req,res)=>{
+  const tempPath=path.join(os.tmpdir(),`mrbites-restore-${Date.now()}.db`);
+  const livePath=path.resolve(process.env.DB_FILE || "mrbites.db");
+  let check;
+  try {
+    if(!Buffer.isBuffer(req.body) || req.body.length<100) return res.status(400).json({error:"சரியான backup file தேர்வு செய்யவும்"});
+    fs.writeFileSync(tempPath,req.body);
+    check=new Database(tempPath,{readonly:true,fileMustExist:true});
+    const integrity=check.pragma("integrity_check",{simple:true});
+    const tables=check.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(x=>x.name);
+    const required=["users","products","sales","sale_items"];
+    if(integrity!=="ok" || !required.every(t=>tables.includes(t))) throw new Error("Backup file சரியான Mr.Bites database இல்லை");
+    check.close(); check=null;
+    db.pragma("wal_checkpoint(TRUNCATE)");
+    db.close();
+    fs.copyFileSync(tempPath,livePath);
+    fs.unlink(tempPath,()=>{});
+    res.json({ok:true,message:"Restore வெற்றிகரமாக முடிந்தது. Website மீண்டும் தொடங்குகிறது."});
+    setTimeout(()=>process.exit(0),1200);
+  } catch(error) {
+    try { if(check) check.close(); } catch(_) {}
+    fs.unlink(tempPath,()=>{});
+    console.error("Database restore failed:",error);
+    if(!res.headersSent) res.status(400).json({error:error.message || "Restore செய்ய முடியவில்லை"});
+  }
+});
 app.get("/api/admin/backup",auth,admin,async(req,res)=>{
   const backupPath=path.join(os.tmpdir(),`mrbites-backup-${Date.now()}.db`);
   try {
